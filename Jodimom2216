@@ -1,0 +1,194 @@
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+
+-- Wait for humanoid and root part to be present
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Create a GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local textLabel = Instance.new("TextLabel")
+textLabel.Size = UDim2.new(0, 200, 0, 50)
+textLabel.Position = UDim2.new(0.5, -100, 0.1, 0)
+textLabel.Text = "Nathen Scripts"
+textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+textLabel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+textLabel.BackgroundTransparency = 0.5
+textLabel.TextScaled = true
+textLabel.Parent = screenGui
+
+-- Button to trigger hover (for mobile and desktop users)
+local hoverButton = Instance.new("TextButton")
+hoverButton.Size = UDim2.new(0, 200, 0, 50)
+hoverButton.Position = UDim2.new(0.5, -100, 0.3, 0)
+hoverButton.Text = "Hover"
+hoverButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+hoverButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+hoverButton.BackgroundTransparency = 0.5
+hoverButton.TextScaled = true
+hoverButton.Parent = screenGui
+
+-- Button to trigger no-clip (new feature)
+local noClipButton = Instance.new("TextButton")
+noClipButton.Size = UDim2.new(0, 200, 0, 50)
+noClipButton.Position = UDim2.new(0.5, -100, 0.5, 0)
+noClipButton.Text = "No-Clip"
+noClipButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+noClipButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+noClipButton.BackgroundTransparency = 0.5
+noClipButton.TextScaled = true
+noClipButton.Parent = screenGui
+
+-- Hover Effect variables
+local hoverTime = 2
+local hoverForce = 50  -- Increased hover force for smooth effect
+
+-- Create BodyVelocity to apply upward force (used during hovering)
+local bodyVelocity = Instance.new("BodyVelocity")
+bodyVelocity.MaxForce = Vector3.new(100000, 100000, 100000)  -- High force to make it effective
+bodyVelocity.Velocity = Vector3.new(0, hoverForce, 0)  -- Set upward velocity
+
+-- Flag to prevent overlapping hover effects
+local isHovering = false
+
+-- Cooldown variables
+local cooldownTime = 3  -- Cooldown in seconds
+local isCooldown = false  -- Track if the button is on cooldown
+
+-- No-Clip State
+local isNoClip = false  -- Flag to track if no-clip is active
+
+-- Function to trigger hover
+local function hover()
+    if isHovering then return end  -- Prevent multiple hover triggers while already hovering
+
+    isHovering = true  -- Set hover flag to true
+
+    -- Reinitialize body velocity every time hover is triggered
+    bodyVelocity.Parent = rootPart
+    humanoid.PlatformStand = true
+
+    -- Apply upward force
+    bodyVelocity.Velocity = Vector3.new(0, hoverForce, 0)
+
+    -- Wait for the hover time using task.wait for better performance
+    task.wait(hoverTime)
+
+    -- Fall down effect
+    bodyVelocity.Velocity = Vector3.new(0, -hoverForce, 0)  -- Apply downward force to fall
+    task.wait(0.5)  -- Wait a bit for the fall to kick in
+
+    -- Cleanup hover effect
+    bodyVelocity.Parent = nil  -- Remove the BodyVelocity instance instead of destroying it
+
+    humanoid.PlatformStand = false  -- Allow movement again
+
+    -- Reset ragdoll after hover finishes
+    resetRagdoll()
+
+    isHovering = false  -- Reset hover flag
+
+    -- Start cooldown after hover is done
+    startCooldown()
+end
+
+-- Function to start the cooldown
+local function startCooldown()
+    if isCooldown then return end  -- Prevent starting a new cooldown if one is already active
+
+    isCooldown = true  -- Set cooldown flag to true
+    hoverButton.Text = "Cooldown..."  -- Update button text during cooldown
+    hoverButton.TextColor3 = Color3.fromRGB(255, 0, 0)  -- Optional: Change text color to red during cooldown
+
+    -- Disable the button by disconnecting the click event temporarily
+    hoverButton.MouseButton1Click:Disconnect()
+
+    -- Wait for the cooldown time
+    task.wait(cooldownTime)
+
+    -- Re-enable the button after the cooldown
+    hoverButton.Text = "Hover"  -- Reset button text
+    hoverButton.TextColor3 = Color3.fromRGB(255, 255, 255)  -- Reset text color
+
+    -- Reconnect the click event for hover
+    hoverButton.MouseButton1Click:Connect(function()
+        hover()
+    end)
+
+    isCooldown = false  -- Reset cooldown flag
+end
+
+-- Function to toggle no-clip
+local function toggleNoClip()
+    isNoClip = not isNoClip  -- Toggle no-clip state
+
+    -- Update the button text
+    if isNoClip then
+        noClipButton.Text = "Disable No-Clip"
+    else
+        noClipButton.Text = "Enable No-Clip"
+    end
+
+    -- Apply or remove no-clip
+    for _, part in pairs(character:GetChildren()) do
+        if part:IsA("BasePart") and part.Parent == character then
+            part.CanCollide = not isNoClip  -- Disable collision for no-clip
+            if isNoClip then
+                part.Anchored = true  -- Prevent parts from falling or snapping back
+            else
+                part.Anchored = false  -- Allow parts to move again normally
+            end
+        end
+    end
+
+    -- Modify the HumanoidRootPart to ensure no snapping
+    if isNoClip then
+        humanoidRootPart.Anchored = true  -- Anchoring the root part to prevent snapping
+    else
+        humanoidRootPart.Anchored = false  -- Revert anchoring once no-clip is disabled
+    end
+end
+
+-- Function to reset ragdoll state (after some time or on hover stop)
+local function resetRagdoll()
+    -- Reset humanoid state and part properties after ragdoll
+    humanoid.PlatformStand = false
+    for _, part in pairs(character:GetChildren()) do
+        if part:IsA("BasePart") and part.Parent == character then
+            part.Anchored = false
+            part.CanCollide = true
+        end
+    end
+end
+
+-- Trigger hover when the button is clicked (for mobile and desktop)
+hoverButton.MouseButton1Click:Connect(function()
+    if not isCooldown then
+        hover()
+    end
+end)
+
+-- Trigger no-clip when the button is clicked
+noClipButton.MouseButton1Click:Connect(toggleNoClip)
+
+-- Mobile support using touch input
+local function onTouchTap(input)
+    -- Only run hover if the player taps on the button area
+    if input.UserInputType == Enum.UserInputType.Touch then
+        local touchPosition = input.Position
+        local buttonArea = hoverButton.AbsolutePosition
+        local buttonSize = hoverButton.AbsoluteSize
+
+        -- Check if the touch position is inside the button area
+        if touchPosition.X >= buttonArea.X and touchPosition.X <= buttonArea.X + buttonSize.X and
+           touchPosition.Y >= buttonArea.Y and touchPosition.Y <= buttonArea.Y + buttonSize.Y then
+            hover()
+        end
+    end
+end
+
+-- Detect touch input
+game:GetService("UserInputService").InputBegan:Connect(onTouchTap)
